@@ -1,63 +1,59 @@
 # WordPress Theme Packager for VS Code
 
-Esta extensión para Visual Studio Code facilita el proceso de empaquetar y sincronizar tus temas de WordPress, automatizando la lectura de versiones y la gestión de archivos excluidos.
+Esta extensión para Visual Studio Code optimiza el flujo de trabajo de desarrolladores de WordPress, automatizando el empaquetado (.zip) y la sincronización (Backup) de temas directamente desde el editor.
 
-## Características principales
+## 🚀 ¿Qué hace esta extensión?
 
-- 📦 **Empaquetado en .zip**: Genera archivos zip automáticamente usando el formato `[Nombre-del-Tema]-[Versión].zip`.
-- 🔍 **Detección Automática de Versión**: Lee el `Theme Name` y la `Version` directamente de tu archivo `style.css`.
-- 🚫 **Gestión de Exclusiones**: Antes de cada empaquetado, se te muestra una pantalla para confirmar qué archivos y carpetas quieres excluir (ej. `.git`, `node_modules`, `.env`).
-- 🔄 **Sincronización Completa (Copy)**: Una opción para copiar todo el contenido de tu tema a una carpeta de destino sin aplicar exclusiones, ideal para pruebas rápidas.
-- ⚠️ **Control de Versiones**: Te advierte si intentas generar una versión que ya existe en la carpeta de salida.
-- ⚙️ **Modo "Siempre Reemplazar"**: Configurable para sobrescribir archivos existentes sin confirmación manual.
-- 🚀 **Acceso Rápido**: Disponible desde la barra de estado (botón inferior) o con el atajo de teclado `Alt + W`.
+- 📦 **Empaquetado Automático**: Genera archivos `.zip` listos para subir a WordPress, nombrados automáticamente (`nombre-del-tema-v1.0.0.zip`) leyendo la versión desde el `style.css`.
+- 💾 **Backups y Sincronización**: Copia automáticamente tu código a una carpeta externa (como la carpeta de temas de **LocalWP** o un servidor local) para probar cambios al instante.
+- 🛠️ **Panel de Configuración Visual**: Administra exclusiones globales y por proyecto (como `.git`, `node_modules`, `.env`) desde una interfaz intuitiva dentro de VS Code.
+- 🔄 **Flujo Automatizado**: Puedes configurar la extensión para que realice un backup automático cada vez que generes un archivo zip.
+- ⚡ **Acceso Rápido**: Disponible mediante el botón `$(package) WP Packager` en la barra de estado o el atajo de teclado `Alt + W`.
 
-## Cómo usar la extensión
+## 📂 ¿Dónde encontrar la extensión?
 
-### Paso único: Empaquetar
+Puedes descargar el código fuente, reportar errores o contribuir en el repositorio oficial:
+👉 **[GitHub: WordPress Theme Packager](https://github.com/FranklinStuar/auto-packagin-wp-theme.git)**
 
-1. Abre tu tema de WordPress en VS Code.
-2. Haz clic en **"WP Packager"** (abajo a la derecha) o presiona `Alt + W`.
-3. Selecciona **"Package Theme (Zip)"**.
-4. ¡Listo! Los archivos se guardarán automáticamente en una carpeta llamada `version` dentro de tu proyecto.
+Para instalarla manualmente, descarga el archivo `.vsix` desde las [Releases de GitHub](https://github.com/FranklinStuar/auto-packagin-wp-theme/releases) (si están disponibles) o genera tu propio paquete desde el código fuente.
 
-### Opciones adicionales en el menú:
+## 🛠️ Cómo usarla
 
-- **Configure Extension**: Abre la pantalla de configuración mejorada (exclusiones, ruta personalizada, autoremplazo).
-- **Open Version Folder**: Abre la carpeta `./version/` donde se guardan tus archivos.
-- **Full Sync (Copy)**: Copia rápida de todo el tema a otra ubicación sin exclusiones.
+1. **Abre tu tema de WordPress** en VS Code. Asegúrate de que tenga un `style.css` válido con las cabeceras `Theme Name:` y `Version:`.
+2. Presiona `Alt + W` o haz clic en **WP Packager** en la barra inferior (Status Bar).
+3. **Selecciona una acción del menú:**
+   - **Package Theme (Zip):** Crea el archivo comprimido en la carpeta de versiones.
+   - **Backup Theme (Copy):** Copia los archivos a tu carpeta de desarrollo local configurada.
+   - **Configure Extension:** Abre el panel de configuración avanzado.
+   - **Open Folders:** Acceso directo a tus carpetas de backup y versiones.
 
-## Configuración Personalizada
+## ⚙️ Configuración Avanzada
 
-Si prefieres que los archivos se guarden en otro lugar que no sea `./version/`, puedes cambiarlo fácilmente en:
-`Configuración` -> `WordPress Theme Packager` -> `Output Dir`.
+Accede al menú **Configure Extension** para ajustar:
 
-## Cómo usar la extensión (Modo Desarrollo)
+- **Output Directory**: Define dónde se guardarán los archivos `.zip` (por defecto se crea una carpeta `version` en el nivel superior de tu proyecto).
+- **Backup Directory**: Configura tu carpeta de destino para sincronización (ej. la ruta de temas en tu instalación de LocalWP).
+- **Exclusiones**: Agrega archivos o carpetas específicas que quieras ignorar tanto en el ZIP como en el Backup.
+- **Auto-Backup**: Opción para activar la copia automática inmediatamente después de cada empaquetado exitoso.
 
-1. Abre esta carpeta (`upload-themes-wordpress`) en Visual Studio Code.
-2. Presiona **F5**. Esto abrirá una **nueva ventana** de VS Code con la extensión cargada.
-3. En esa nueva ventana, abre la carpeta de tu tema de WordPress.
-4. Verás el botón **"WP Packager"** abajo a la derecha.
+## 🛠️ Desarrollo e Instalación Manual
 
-## Cómo instalarla permanentemente (.vsix)
+Si deseas contribuir o instalarla permanentemente:
 
-Si quieres usarla sin tener que presionar F5 siempre, puedes generar un archivo instalable:
-
-1. Instala la herramienta de empaquetado globalmente (si no la tienes):
+1. Clona el repositorio:
    ```bash
-   npm install --save-dev @vscode/vsce
+   git clone https://github.com/FranklinStuar/auto-packagin-wp-theme.git
    ```
-2. Genera el archivo `.vsix`:
+2. Instala dependencias:
+   ```bash
+   npm install
+   ```
+3. Genera el archivo instalable `.vsix`:
    ```bash
    npx vsce package
    ```
-3. Esto generará un archivo llamado `wp-theme-packager-0.0.1.vsix`.
-4. En VS Code, ve a la pestaña de Extensiones, haga clic en los tres puntos `...` (arriba a la derecha) y elija **"Install from VSIX..."**, luego selecciona el archivo generado.
-
-## Requisitos
-
-- La carpeta debe contener un archivo `style.css` válido con las cabeceras `Theme Name:` y `Version:`.
+4. En VS Code, ve a la pestaña de Extensiones, haz clic en `...` (arriba a la derecha) y selecciona **"Install from VSIX..."**.
 
 ---
 
-_Desarrollado para optimizar el flujo de trabajo de desarrolladores de WordPress._
+_Desarrollado para optimizar el desarrollo profesional de temas WordPress._
