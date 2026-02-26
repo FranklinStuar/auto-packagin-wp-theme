@@ -4,6 +4,11 @@
   "description": "Packager for WordPress themes with version check and exclusion list.",
   "version": "0.0.1",
   "publisher": "franklin",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/FranklinStuar/auto-packagin-wp-theme.git"
+  },
+  "license": "MIT",
   "engines": {
     "vscode": "^1.80.0"
   },
