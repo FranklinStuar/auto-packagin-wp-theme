@@ -1,0 +1,107 @@
+{
+  "name": "wp-theme-packager",
+  "displayName": "WordPress Theme Packager",
+  "description": "Packager for WordPress themes with version check and exclusion list.",
+  "version": "0.0.1",
+  "publisher": "franklin",
+  "engines": {
+    "vscode": "^1.80.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "main": "./dist/extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "wpThemePackager.showMenu",
+        "title": "WP Theme Packager: Show Menu"
+      }
+    ],
+    "keybindings": [
+      {
+        "command": "wpThemePackager.showMenu",
+        "key": "alt+w",
+        "mac": "alt+w",
+        "when": "editorTextFocus || !editorTextFocus"
+      }
+    ],
+    "configuration": {
+      "title": "WordPress Theme Packager",
+      "properties": {
+        "wpThemePackager.excludeFiles": {
+          "type": "array",
+          "default": [
+            ".git",
+            "readme.md",
+            ".env",
+            "node_modules",
+            ".vscode",
+            ".DS_Store"
+          ],
+          "description": "Files and folders to exclude when packaging the theme."
+        },
+        "wpThemePackager.projectExcludeFiles": {
+          "type": "array",
+          "default": [],
+          "description": "Project-specific files and folders to exclude when packaging this theme."
+        },
+        "wpThemePackager.outputDir": {
+          "type": "string",
+          "default": "",
+          "description": "Directory where generated zip files and copies will be saved."
+        },
+        "wpThemePackager.alwaysReplace": {
+          "type": "boolean",
+          "default": false,
+          "description": "Always replace existing versions without asking."
+        },
+        "wpThemePackager.autoBackupAfterZip": {
+          "type": "boolean",
+          "default": false,
+          "description": "Automatically run theme backup (copy) after a zip package is successfully created."
+        },
+        "wpThemePackager.backupDir": {
+          "type": "string",
+          "default": "",
+          "description": "Directory where a raw copy of the theme will be backed up (e.g. LocalWP theme folder)."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "vscode:prepublish": "npm run package",
+    "compile": "webpack",
+    "watch": "webpack --watch",
+    "package": "webpack --mode production --devtool hidden-source-map",
+    "compile-tests": "tsc -p . --outDir out",
+    "watch-tests": "tsc -p . -w --outDir out",
+    "pretest": "npm run compile-tests && npm run compile",
+    "test": "node ./out/test/runTest.js"
+  },
+  "devDependencies": {
+    "@types/fs-extra": "^11.0.4",
+    "@types/glob": "^8.1.0",
+    "@types/mocha": "^10.0.1",
+    "@types/node": "20.x",
+    "@types/vscode": "^1.80.0",
+    "@typescript-eslint/eslint-plugin": "^5.59.8",
+    "@typescript-eslint/parser": "^5.59.8",
+    "@vscode/test-electron": "^2.3.2",
+    "@vscode/vsce": "^2.32.0",
+    "eslint": "^8.41.0",
+    "glob": "^8.1.0",
+    "mocha": "^10.2.0",
+    "ts-loader": "^9.4.3",
+    "typescript": "^5.1.3",
+    "webpack": "^5.84.1",
+    "webpack-cli": "^5.1.1"
+  },
+  "dependencies": {
+    "fs-extra": "^11.1.1",
+    "jszip": "^3.10.1"
+  }
+}
