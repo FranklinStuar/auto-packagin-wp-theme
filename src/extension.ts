@@ -20,9 +20,14 @@ export function activate(context: vscode.ExtensionContext) {
     myStatusBarItem.command = 'wpThemePackager.showMenu';
     myStatusBarItem.text = `$(package) WP Packager`;
     myStatusBarItem.tooltip = 'Click to package your WordPress theme';
-    myStatusBarItem.show();
 
     context.subscriptions.push(myStatusBarItem);
+
+    checkWorkspaceAndToggleStatusBar();
+
+    context.subscriptions.push(vscode.workspace.onDidChangeWorkspaceFolders(() => {
+        checkWorkspaceAndToggleStatusBar();
+    }));
 
     let disposable = vscode.commands.registerCommand('wpThemePackager.showMenu', async () => {
         const options: vscode.QuickPickItem[] = [
@@ -293,6 +298,33 @@ class SettingsPanel {
                 x.dispose();
             }
         }
+    }
+}
+
+async function isWordPressThemeWorkspace(): Promise<boolean> {
+    const workspaceFolders = vscode.workspace.workspaceFolders;
+    if (!workspaceFolders || workspaceFolders.length === 0) {
+        return false;
+    }
+
+    for (const folder of workspaceFolders) {
+        const rootPath = folder.uri.fsPath;
+        const stylePath = path.join(rootPath, 'style.css');
+        if (await fs.pathExists(stylePath)) {
+            const styleContent = await fs.readFile(stylePath, 'utf8');
+            if (/Theme Name:/i.test(styleContent) || /Theme URI:/i.test(styleContent)) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+async function checkWorkspaceAndToggleStatusBar() {
+    if (await isWordPressThemeWorkspace()) {
+        myStatusBarItem.show();
+    } else {
+        myStatusBarItem.hide();
     }
 }
 
