@@ -3,6 +3,8 @@ import * as path from 'path';
 import * as fs from 'fs-extra';
 import JSZip = require('jszip');
 
+const WPPACKAGER_FILE = '.wppackagerignore';
+
 let myStatusBarItem: vscode.StatusBarItem;
 let outputChannel: vscode.OutputChannel;
 
@@ -58,9 +60,13 @@ async function handleSelection(selection: vscode.QuickPickItem, context: vscode.
         case 'copy':
             await backupTheme();
             break;
-        case 'config':
-            SettingsPanel.createOrShow(context.extensionUri);
+        case 'config': {
+            const themeInfo = await getThemeInfo();
+            if (themeInfo) {
+                SettingsPanel.createOrShow(context.extensionUri, themeInfo.rootPath);
+            }
             break;
+        }
         case 'open_backup_dir':
             await openBackupFolder();
             break;
@@ -73,16 +79,22 @@ async function handleSelection(selection: vscode.QuickPickItem, context: vscode.
 class SettingsPanel {
     public static currentPanel: SettingsPanel | undefined;
     private readonly _panel: vscode.WebviewPanel;
+    private readonly _rootPath: string;
     private _disposables: vscode.Disposable[] = [];
 
-    private constructor(panel: vscode.WebviewPanel, extensionUri: vscode.Uri) {
+    private constructor(panel: vscode.WebviewPanel, extensionUri: vscode.Uri, rootPath: string) {
         this._panel = panel;
+        this._rootPath = rootPath;
         this._panel.onDidDispose(() => this.dispose(), null, this._disposables);
-        this._panel.webview.html = this._getHtmlForWebview(this._panel.webview);
         this._setWebviewMessageListener(this._panel.webview);
+        this._loadAndRender();
     }
 
-    public static createOrShow(extensionUri: vscode.Uri) {
+    private async _loadAndRender() {
+        this._panel.webview.html = await this._getHtmlForWebview(this._panel.webview);
+    }
+
+    public static createOrShow(extensionUri: vscode.Uri, rootPath: string) {
         if (SettingsPanel.currentPanel) {
             SettingsPanel.currentPanel._panel.reveal(vscode.ViewColumn.One);
             return;
@@ -95,7 +107,7 @@ class SettingsPanel {
             { enableScripts: true }
         );
 
-        SettingsPanel.currentPanel = new SettingsPanel(panel, extensionUri);
+        SettingsPanel.currentPanel = new SettingsPanel(panel, extensionUri, rootPath);
     }
 
     private _setWebviewMessageListener(webview: vscode.Webview) {
@@ -108,7 +120,6 @@ class SettingsPanel {
                     await config.update('alwaysReplace', message.settings.alwaysReplace, vscode.ConfigurationTarget.Global);
                     await config.update('autoBackupAfterZip', message.settings.autoBackupAfterZip, vscode.ConfigurationTarget.Global);
                     await config.update('excludeFiles', message.settings.excludeFiles, vscode.ConfigurationTarget.Global);
-                    await config.update('projectExcludeFiles', message.settings.projectExcludeFiles, vscode.ConfigurationTarget.Workspace);
                     await config.update('backupDir', message.settings.backupDir, vscode.ConfigurationTarget.Global);
                     log('Configuration saved successfully.');
                     vscode.window.showInformationMessage('Configuration saved!');
@@ -128,18 +139,27 @@ class SettingsPanel {
                 case 'openKeybindings':
                     await vscode.commands.executeCommand('workbench.action.openGlobalKeybindings', 'wpThemePackager.showMenu');
                     break;
+                case 'openIgnoreFile': {
+                    const filePath = path.join(this._rootPath, WPPACKAGER_FILE);
+                    if (!await fs.pathExists(filePath)) {
+                        await fs.writeFile(filePath, '# Project-specific exclusions — one entry per line\n# Slashes are optional: "src" and "/src/" work the same\n', 'utf8');
+                        log(`Created ${WPPACKAGER_FILE} at ${filePath}`);
+                    }
+                    const doc = await vscode.workspace.openTextDocument(vscode.Uri.file(filePath));
+                    await vscode.window.showTextDocument(doc);
+                    break;
+                }
             }
         }, null, this._disposables);
     }
 
-    private _getHtmlForWebview(webview: vscode.Webview) {
+    private async _getHtmlForWebview(webview: vscode.Webview) {
         const config = vscode.workspace.getConfiguration('wpThemePackager');
         const outputDir = config.get<string>('outputDir') || '';
         const alwaysReplace = config.get<boolean>('alwaysReplace') || false;
         const autoBackupAfterZip = config.get<boolean>('autoBackupAfterZip') || false;
         const backupDir = config.get<string>('backupDir') || '';
         const excludeFiles = config.get<string[]>('excludeFiles') || [];
-        const projectExcludeFiles = config.get<string[]>('projectExcludeFiles') || [];
 
         const nonce = getNonce();
 
@@ -207,11 +227,10 @@ class SettingsPanel {
 
             <div class="field">
                 <label>Project-Specific Files & Folders to Exclude</label>
-                <div id="projectExcludeContainer" class="tag-input"></div>
-                <div style="margin-top: 10px; display: flex; gap: 5px;">
-                    <input type="text" id="newProjectExclude" placeholder="Add file/folder to ignore carefully..." style="flex: 1;">
-                    <button id="addProjectExcludeBtn">Add Project</button>
-                </div>
+                <p style="margin: 0 0 10px; color: var(--vscode-descriptionForeground); font-size: 0.9em;">
+                    Exclusions are stored in <code>.wppackagerignore</code> at the root of this project — one entry per line.
+                </p>
+                <button id="openIgnoreFileBtn">Open .wppackagerignore</button>
             </div>
 
             <div class="info-box">
@@ -227,21 +246,20 @@ class SettingsPanel {
             <script nonce="${nonce}">
                 const vscode = acquireVsCodeApi();
                 let excludes = ${JSON.stringify(excludeFiles)};
-                let projectExcludes = ${JSON.stringify(projectExcludeFiles)};
 
-                function renderTags(containerId, arr, isProject) {
+                function renderTags(containerId, arr) {
                     const container = document.getElementById(containerId);
                     container.innerHTML = '';
                     arr.forEach((ex, index) => {
                         const tag = document.createElement('div');
-                        tag.className = 'tag' + (isProject ? ' project-tag' : '');
+                        tag.className = 'tag';
                         const text = document.createTextNode(ex + ' ');
                         tag.appendChild(text);
                         const removeBtn = document.createElement('span');
                         removeBtn.textContent = '×';
                         removeBtn.addEventListener('click', () => {
                             arr.splice(index, 1);
-                            renderTags(containerId, arr, isProject);
+                            renderTags(containerId, arr);
                         });
                         tag.appendChild(removeBtn);
                         container.appendChild(tag);
@@ -250,17 +268,13 @@ class SettingsPanel {
 
                 document.getElementById('addExcludeBtn').addEventListener('click', () => {
                     const input = document.getElementById('newExclude');
-                    if (input.value.trim()) { excludes.push(input.value.trim()); input.value = ''; renderTags('excludeContainer', excludes, false); }
-                });
-
-                document.getElementById('addProjectExcludeBtn').addEventListener('click', () => {
-                    const input = document.getElementById('newProjectExclude');
-                    if (input.value.trim()) { projectExcludes.push(input.value.trim()); input.value = ''; renderTags('projectExcludeContainer', projectExcludes, true); }
+                    if (input.value.trim()) { excludes.push(input.value.trim()); input.value = ''; renderTags('excludeContainer', excludes); }
                 });
 
                 document.getElementById('browseBtnOutput').addEventListener('click', () => vscode.postMessage({ command: 'browseOutput' }));
                 document.getElementById('browseBtnBackup').addEventListener('click', () => vscode.postMessage({ command: 'browseBackup' }));
                 document.getElementById('changeShortcutBtn').addEventListener('click', () => vscode.postMessage({ command: 'openKeybindings' }));
+                document.getElementById('openIgnoreFileBtn').addEventListener('click', () => vscode.postMessage({ command: 'openIgnoreFile' }));
 
                 document.getElementById('saveBtn').addEventListener('click', () => {
                     vscode.postMessage({
@@ -270,8 +284,7 @@ class SettingsPanel {
                             alwaysReplace: document.getElementById('alwaysReplace').checked,
                             autoBackupAfterZip: document.getElementById('autoBackupAfterZip').checked,
                             backupDir: document.getElementById('backupDir').value,
-                            excludeFiles: excludes,
-                            projectExcludeFiles: projectExcludes
+                            excludeFiles: excludes
                         }
                     });
                 });
@@ -282,8 +295,7 @@ class SettingsPanel {
                     if (message.command === 'selectedPathBackup') document.getElementById('backupDir').value = message.path;
                 });
 
-                renderTags('excludeContainer', excludes, false);
-                renderTags('projectExcludeContainer', projectExcludes, true);
+                renderTags('excludeContainer', excludes);
             </script>
         </body>
         </html>`;
@@ -301,23 +313,29 @@ class SettingsPanel {
     }
 }
 
-async function isWordPressThemeWorkspace(): Promise<boolean> {
+async function getWordPressThemeFolders() {
     const workspaceFolders = vscode.workspace.workspaceFolders;
-    if (!workspaceFolders || workspaceFolders.length === 0) {
-        return false;
-    }
+    if (!workspaceFolders || workspaceFolders.length === 0) return [];
 
+    const results = [];
     for (const folder of workspaceFolders) {
         const rootPath = folder.uri.fsPath;
         const stylePath = path.join(rootPath, 'style.css');
-        if (await fs.pathExists(stylePath)) {
-            const styleContent = await fs.readFile(stylePath, 'utf8');
-            if (/Theme Name:/i.test(styleContent) || /Theme URI:/i.test(styleContent)) {
-                return true;
-            }
-        }
+        if (!await fs.pathExists(stylePath)) continue;
+        const styleContent = await fs.readFile(stylePath, 'utf8');
+        if (!/Theme Name:/i.test(styleContent) && !/Theme URI:/i.test(styleContent)) continue;
+        const versionMatch = styleContent.match(/Version:\s*(.*)/i);
+        const themeNameMatch = styleContent.match(/Theme Name:\s*(.*)/i);
+        const version = versionMatch ? versionMatch[1].trim() : '0.0.1';
+        const themeNameRaw = themeNameMatch ? themeNameMatch[1].trim() : path.basename(rootPath);
+        const themeName = sanitizeFileName(themeNameRaw);
+        results.push({ rootPath, themeName, version });
     }
-    return false;
+    return results;
+}
+
+async function isWordPressThemeWorkspace(): Promise<boolean> {
+    return (await getWordPressThemeFolders()).length > 0;
 }
 
 async function checkWorkspaceAndToggleStatusBar() {
@@ -329,29 +347,28 @@ async function checkWorkspaceAndToggleStatusBar() {
 }
 
 async function getThemeInfo() {
-    const workspaceFolders = vscode.workspace.workspaceFolders;
-    if (!workspaceFolders) {
-        vscode.window.showErrorMessage('No workspace folder open.');
+    const themes = await getWordPressThemeFolders();
+
+    if (themes.length === 0) {
+        vscode.window.showErrorMessage('No WordPress theme found in the open workspace(s).');
         return null;
     }
 
-    const rootPath = workspaceFolders[0].uri.fsPath;
-    const stylePath = path.join(rootPath, 'style.css');
-    
-    if (!await fs.pathExists(stylePath)) {
-        vscode.window.showErrorMessage('style.css not found. Is this a WordPress theme folder?');
-        return null;
+    if (themes.length === 1) {
+        return themes[0];
     }
 
-    const styleContent = await fs.readFile(stylePath, 'utf8');
-    const versionMatch = styleContent.match(/Version:\s*(.*)/i);
+    const pick = await vscode.window.showQuickPick(
+        themes.map(t => ({
+            label: t.themeName,
+            description: `v${t.version}`,
+            detail: t.rootPath,
+            theme: t
+        })),
+        { placeHolder: 'Multiple themes found — select which one to work with' }
+    );
 
-    const version = versionMatch ? versionMatch[1].trim() : '0.0.1';
-    
-    const themeNameRaw = path.basename(rootPath);
-    const themeName = sanitizeFileName(themeNameRaw);
-
-    return { rootPath, themeName, version };
+    return pick ? pick.theme : null;
 }
 
 function sanitizeFileName(name: string): string {
@@ -383,7 +400,7 @@ async function packageTheme() {
 
     const config = vscode.workspace.getConfiguration('wpThemePackager');
     const globalExcludes = config.get<string[]>('excludeFiles') || [];
-    const projectExcludes = config.get<string[]>('projectExcludeFiles') || [];
+    const projectExcludes = await getProjectExcludes(info.rootPath);
     const excludeList = [...globalExcludes, ...projectExcludes];
 
     const zipName = `${info.themeName}-v${info.version}.zip`;
@@ -498,7 +515,7 @@ async function backupTheme(forceOverwrite: boolean = false) {
         cancellable: false
     }, async (progress) => {
         const globalExcludes = config.get<string[]>('excludeFiles') || [];
-        const projectExcludes = config.get<string[]>('projectExcludeFiles') || [];
+        const projectExcludes = await getProjectExcludes(info.rootPath);
         const excludeList = [...globalExcludes, ...projectExcludes];
 
         try {
@@ -568,6 +585,18 @@ async function openVersionsFolder() {
     } else {
         vscode.window.showErrorMessage('Versions folder does not exist yet.');
     }
+}
+
+async function getProjectExcludes(rootPath: string): Promise<string[]> {
+    const filePath = path.join(rootPath, WPPACKAGER_FILE);
+    if (!await fs.pathExists(filePath)) return [];
+    const content = await fs.readFile(filePath, 'utf8');
+    return content.split('\n').map(l => l.trim().replace(/^\/+|\/+$/g, '')).filter(l => l && !l.startsWith('#'));
+}
+
+async function saveProjectExcludes(rootPath: string, excludes: string[]): Promise<void> {
+    const filePath = path.join(rootPath, WPPACKAGER_FILE);
+    await fs.writeFile(filePath, excludes.join('\n'), 'utf8');
 }
 
 function getNonce() {
