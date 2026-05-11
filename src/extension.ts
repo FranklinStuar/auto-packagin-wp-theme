@@ -63,7 +63,7 @@ async function handleSelection(selection: vscode.QuickPickItem, context: vscode.
         case 'config': {
             const themeInfo = await getThemeInfo();
             if (themeInfo) {
-                SettingsPanel.createOrShow(context.extensionUri, themeInfo.rootPath);
+                SettingsPanel.createOrShow(context.extensionUri, themeInfo.rootPath, themeInfo.themeName);
             }
             break;
         }
@@ -77,14 +77,16 @@ async function handleSelection(selection: vscode.QuickPickItem, context: vscode.
 }
 
 class SettingsPanel {
-    public static currentPanel: SettingsPanel | undefined;
+    private static _panels = new Map<string, SettingsPanel>();
     private readonly _panel: vscode.WebviewPanel;
     private readonly _rootPath: string;
+    private readonly _themeName: string;
     private _disposables: vscode.Disposable[] = [];
 
-    private constructor(panel: vscode.WebviewPanel, extensionUri: vscode.Uri, rootPath: string) {
+    private constructor(panel: vscode.WebviewPanel, extensionUri: vscode.Uri, rootPath: string, themeName: string) {
         this._panel = panel;
         this._rootPath = rootPath;
+        this._themeName = themeName;
         this._panel.onDidDispose(() => this.dispose(), null, this._disposables);
         this._setWebviewMessageListener(this._panel.webview);
         this._loadAndRender();
@@ -94,20 +96,22 @@ class SettingsPanel {
         this._panel.webview.html = await this._getHtmlForWebview(this._panel.webview);
     }
 
-    public static createOrShow(extensionUri: vscode.Uri, rootPath: string) {
-        if (SettingsPanel.currentPanel) {
-            SettingsPanel.currentPanel._panel.reveal(vscode.ViewColumn.One);
+    public static createOrShow(extensionUri: vscode.Uri, rootPath: string, themeName: string) {
+        const existing = SettingsPanel._panels.get(rootPath);
+        if (existing) {
+            existing._panel.reveal();
             return;
         }
 
         const panel = vscode.window.createWebviewPanel(
             'wpPackagerSettings',
-            'WP Packager Configuration',
-            vscode.ViewColumn.One,
+            `WP Packager — ${themeName}`,
+            vscode.ViewColumn.Active,
             { enableScripts: true }
         );
 
-        SettingsPanel.currentPanel = new SettingsPanel(panel, extensionUri, rootPath);
+        const instance = new SettingsPanel(panel, extensionUri, rootPath, themeName);
+        SettingsPanel._panels.set(rootPath, instance);
     }
 
     private _setWebviewMessageListener(webview: vscode.Webview) {
@@ -146,7 +150,7 @@ class SettingsPanel {
                         log(`Created ${WPPACKAGER_FILE} at ${filePath}`);
                     }
                     const doc = await vscode.workspace.openTextDocument(vscode.Uri.file(filePath));
-                    await vscode.window.showTextDocument(doc);
+                    await vscode.window.showTextDocument(doc, vscode.ViewColumn.Beside);
                     break;
                 }
             }
@@ -188,7 +192,7 @@ class SettingsPanel {
             </style>
         </head>
         <body>
-            <h1>WordPress Theme Packager Settings</h1>
+            <h1>WordPress Theme Packager Settings <span style="font-weight: normal; color: var(--vscode-descriptionForeground);">— ${this._themeName}</span></h1>
             
             <div class="field">
                 <label>Output Directory (Zip Storage)</label>
@@ -302,35 +306,61 @@ class SettingsPanel {
     }
 
     public dispose() {
-        SettingsPanel.currentPanel = undefined;
+        SettingsPanel._panels.delete(this._rootPath);
         this._panel.dispose();
         while (this._disposables.length) {
             const x = this._disposables.pop();
-            if (x) {
-                x.dispose();
-            }
+            if (x) x.dispose();
         }
     }
+}
+
+async function detectThemeAtPath(folderPath: string) {
+    const stylePath = path.join(folderPath, 'style.css');
+    if (!await fs.pathExists(stylePath)) return null;
+    const styleContent = await fs.readFile(stylePath, 'utf8');
+    if (!/Theme Name:/i.test(styleContent) && !/Theme URI:/i.test(styleContent)) return null;
+    const versionMatch = styleContent.match(/Version:\s*(.*)/i);
+    const themeNameMatch = styleContent.match(/Theme Name:\s*(.*)/i);
+    const version = versionMatch ? versionMatch[1].trim() : '0.0.1';
+    const themeNameRaw = themeNameMatch ? themeNameMatch[1].trim() : path.basename(folderPath);
+    return { rootPath: folderPath, themeName: sanitizeFileName(themeNameRaw), version };
 }
 
 async function getWordPressThemeFolders() {
     const workspaceFolders = vscode.workspace.workspaceFolders;
     if (!workspaceFolders || workspaceFolders.length === 0) return [];
 
+    const seen = new Set<string>();
     const results = [];
+
     for (const folder of workspaceFolders) {
         const rootPath = folder.uri.fsPath;
-        const stylePath = path.join(rootPath, 'style.css');
-        if (!await fs.pathExists(stylePath)) continue;
-        const styleContent = await fs.readFile(stylePath, 'utf8');
-        if (!/Theme Name:/i.test(styleContent) && !/Theme URI:/i.test(styleContent)) continue;
-        const versionMatch = styleContent.match(/Version:\s*(.*)/i);
-        const themeNameMatch = styleContent.match(/Theme Name:\s*(.*)/i);
-        const version = versionMatch ? versionMatch[1].trim() : '0.0.1';
-        const themeNameRaw = themeNameMatch ? themeNameMatch[1].trim() : path.basename(rootPath);
-        const themeName = sanitizeFileName(themeNameRaw);
-        results.push({ rootPath, themeName, version });
+
+        const directTheme = await detectThemeAtPath(rootPath);
+        if (directTheme && !seen.has(rootPath)) {
+            seen.add(rootPath);
+            results.push(directTheme);
+            continue;
+        }
+
+        try {
+            const entries = await fs.readdir(rootPath, { withFileTypes: true });
+            for (const entry of entries) {
+                if (!entry.isDirectory()) continue;
+                const subPath = path.join(rootPath, entry.name);
+                if (seen.has(subPath)) continue;
+                const theme = await detectThemeAtPath(subPath);
+                if (theme) {
+                    seen.add(subPath);
+                    results.push(theme);
+                }
+            }
+        } catch {
+            // ignore unreadable directories
+        }
     }
+
     return results;
 }
 
