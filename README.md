@@ -25,7 +25,30 @@ Para instalarla manualmente, descarga el archivo `.vsix` desde las [Releases de 
    - **Package Theme (Zip):** Crea el archivo comprimido en la carpeta de versiones.
    - **Backup Theme (Copy):** Copia los archivos a tu carpeta de desarrollo local configurada.
    - **Configure Extension:** Abre el panel de configuración avanzado.
-   - **Open Folders:** Acceso directo a tus carpetas de backup y versiones.
+   - **Open Backup Folder / Open Versions Folder:** Acceso directo a tus carpetas de backup y versiones.
+
+### Trabajar con múltiples temas
+
+La extensión detecta automáticamente todos los temas WordPress presentes en el workspace, tanto si cada tema es una carpeta raíz independiente como si están organizados como subcarpetas dentro de un mismo workspace:
+
+```
+workspace/
+├── theme-one/      ← detectado automáticamente
+│   └── style.css
+└── theme-two/      ← detectado automáticamente
+    └── style.css
+```
+
+Cuando hay más de un tema detectado, al ejecutar cualquier acción aparece un selector para elegir con cuál trabajar:
+
+```
+Multiple themes found — select which one to work with
+
+> Theme One    v1.2.0    /path/to/theme-one
+  Theme Two    v0.5.1    /path/to/theme-two
+```
+
+El panel de configuración también se puede abrir en paralelo para varios temas, cada uno en su propia tab.
 
 ## ⚙️ Configuración Avanzada
 
@@ -33,8 +56,22 @@ Accede al menú **Configure Extension** para ajustar:
 
 - **Output Directory**: Define dónde se guardarán los archivos `.zip` (por defecto se crea una carpeta `version` en el nivel superior de tu proyecto).
 - **Backup Directory**: Configura tu carpeta de destino para sincronización (ej. la ruta de temas en tu instalación de LocalWP).
-- **Exclusiones**: Agrega archivos o carpetas específicas que quieras ignorar tanto en el ZIP como en el Backup.
+- **Exclusiones globales**: Archivos o carpetas que se ignorarán en todos los proyectos (`.git`, `node_modules`, `.env`, etc.).
 - **Auto-Backup**: Opción para activar la copia automática inmediatamente después de cada empaquetado exitoso.
+
+### Exclusiones por proyecto — `.wppackagerignore`
+
+Cada tema puede tener su propio archivo `.wppackagerignore` en su carpeta raíz para definir exclusiones específicas de ese proyecto, sin afectar a los demás. Funciona de forma similar a `.gitignore`: una entrada por línea.
+
+```
+# Project-specific exclusions
+src
+package.json
+webpack.config.js
+/dist/
+```
+
+Para crearlo o editarlo, abre **Configure Extension** y haz clic en **Open .wppackagerignore**. Si el archivo no existe se crea automáticamente. Las barras son opcionales: `src`, `/src` y `/src/` funcionan igual.
 
 ## 🛠️ Desarrollo e Instalación Manual
 
